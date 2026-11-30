@@ -67,7 +67,11 @@ def make_activation(kind='relu'):
         dx = dout * (x > 0)
         return dx, {}
 
-    return {'params': {}, 'forward': forward, 'backward': backward}
+    return {
+        'params': {},
+        'forward': forward,
+        'backward': backward
+    }
 
 # Step 5 - initialize_weights
 import numpy as np
@@ -114,8 +118,54 @@ def make_loss(kind='cross_entropy'):
 
     return loss_fn
 
-# Step 7 - make_sequential (not yet solved)
-# TODO: implement
+# Step 7 - make_sequential
+def make_sequential(layers):
+    """
+    Compose protocol-compatible layers into a sequential model.
+
+    Each layer must contain:
+        forward(x) -> (y, cache)
+        backward(dout, cache) -> (dx, grads_dict)
+        params -> dict
+
+    Returns:
+        {
+            'forward': forward,
+            'backward': backward,
+            'params': list of per-layer parameter dictionaries
+        }
+    """
+
+    # Preserve references to the original parameter dictionaries.
+    params = [layer['params'] for layer in layers]
+
+    def forward(x):
+        caches = []
+        out = x
+
+        # Forward pass: left to right.
+        for layer in layers:
+            out, cache = layer['forward'](out)
+            caches.append(cache)
+
+        return out, caches
+
+    def backward(dout, caches):
+        grads_list = [None] * len(layers)
+        dx = dout
+
+        # Backward pass: right to left.
+        for i in range(len(layers) - 1, -1, -1):
+            dx, grads = layers[i]['backward'](dx, caches[i])
+            grads_list[i] = grads
+
+        return dx, grads_list
+
+    return {
+        'forward': forward,
+        'backward': backward,
+        'params': params
+    }
 
 # Step 8 - forward_backward (not yet solved)
 # TODO: implement
