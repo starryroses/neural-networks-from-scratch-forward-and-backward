@@ -55,16 +55,26 @@ def make_dense(in_dim, out_dim, weight_init_fn):
 import numpy as np
 
 def make_activation(kind='relu'):
-    if kind != 'relu':
+
+    if kind not in ('relu', 'tanh'):
         raise ValueError(f"Unsupported activation kind: {kind}")
 
     def forward(x):
-        y = np.maximum(0, x)
-        return y, x
+        if kind == 'relu':
+            y = np.maximum(0, x)
+        else:
+            y = np.tanh(x)
+
+        return y, y
 
     def backward(dout, cache):
-        x = cache
-        dx = dout * (x > 0)
+        y = cache
+
+        if kind == 'relu':
+            dx = dout * (y > 0)
+        else:
+            dx = dout * (1 - y ** 2)
+
         return dx, {}
 
     return {
@@ -121,29 +131,16 @@ def make_loss(kind='cross_entropy'):
 # Step 7 - make_sequential
 def make_sequential(layers):
     """
-    Compose protocol-compatible layers into a sequential model.
+    Combine multiple layers into a sequential model.
 
-    Each layer must contain:
-        forward(x) -> (y, cache)
-        backward(dout, cache) -> (dx, grads_dict)
-        params -> dict
-
-    Returns:
-        {
-            'forward': forward,
-            'backward': backward,
-            'params': list of per-layer parameter dictionaries
-        }
+    Forward: left to right.
+    Backward: right to left.
     """
-
-    # Preserve references to the original parameter dictionaries.
-    params = [layer['params'] for layer in layers]
 
     def forward(x):
         caches = []
         out = x
 
-        # Forward pass: left to right.
         for layer in layers:
             out, cache = layer['forward'](out)
             caches.append(cache)
@@ -151,10 +148,9 @@ def make_sequential(layers):
         return out, caches
 
     def backward(dout, caches):
-        grads_list = [None] * len(layers)
         dx = dout
+        grads_list = [{} for _ in layers]
 
-        # Backward pass: right to left.
         for i in range(len(layers) - 1, -1, -1):
             dx, grads = layers[i]['backward'](dx, caches[i])
             grads_list[i] = grads
@@ -164,7 +160,7 @@ def make_sequential(layers):
     return {
         'forward': forward,
         'backward': backward,
-        'params': params
+        'params': [layer['params'] for layer in layers]
     }
 
 # Step 8 - forward_backward (not yet solved)
